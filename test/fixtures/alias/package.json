@@ -1,0 +1,1 @@
+{"name":"fx-alias","version":"1.0.0","private":true,"dependencies":{"num":"npm:is-number@7.0.0","odd":"npm:is-odd@^3.0.1"}}

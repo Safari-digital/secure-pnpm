@@ -1,0 +1,1 @@
+{"name":"fx-file","version":"1.0.0","private":true,"dependencies":{"local-dir-pkg":"file:./localdir","local-tar":"file:./local-tar-pkg-0.1.0.tgz","linked":"link:./localdir"}}

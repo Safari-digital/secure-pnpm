@@ -1,0 +1,3 @@
+registries:
+  https://registry.npmmirror.com/:
+    scopes: ["@sindresorhus"]

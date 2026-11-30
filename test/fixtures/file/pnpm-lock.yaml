@@ -1,0 +1,42 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      linked:
+        specifier: link:./localdir
+        version: link:localdir
+      local-dir-pkg:
+        specifier: file:./localdir
+        version: file:localdir
+      local-tar:
+        specifier: file:./local-tar-pkg-0.1.0.tgz
+        version: local-git-pkg@file:local-tar-pkg-0.1.0.tgz
+
+packages:
+
+  is-number@7.0.0:
+    resolution: {integrity: sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==}
+    engines: {node: '>=0.12.0'}
+
+  local-dir-pkg@file:localdir:
+    resolution: {directory: localdir, type: directory}
+
+  local-git-pkg@file:local-tar-pkg-0.1.0.tgz:
+    resolution: {integrity: sha512-RUdY+upNhipmTHDA4CLENVy3WCSB3xVQwjcZrYi/SfNEpJ/pQkd+I+WT+s6UcIap0TILyjbt7fH+/G7XOUZRnQ==, tarball: file:local-tar-pkg-0.1.0.tgz}
+    version: 0.1.0
+
+snapshots:
+
+  is-number@7.0.0: {}
+
+  local-dir-pkg@file:localdir:
+    dependencies:
+      is-number: 7.0.0
+
+  local-git-pkg@file:local-tar-pkg-0.1.0.tgz: {}

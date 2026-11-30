@@ -1,0 +1,9 @@
+diff --git a/index.js b/index.js
+index e90aec35d979c42dcd4ddfacb4768c00d7102349..d83e048835485abd820715886969bfb80e466b86 100644
+--- a/index.js
++++ b/index.js
+@@ -50,3 +50,4 @@ function leftPad (str, len, ch) {
+   // pad `str`!
+   return pad + str;
+ }
++// patched

@@ -1,0 +1,1 @@
+{"name":"@fx/b","version":"1.0.0","dependencies":{"@fx/a":"workspace:*","is-odd":"^3.0.1"}}
