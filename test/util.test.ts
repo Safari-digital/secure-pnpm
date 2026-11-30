@@ -33,7 +33,7 @@ test('SNPM-18 one definition of a package name and of an exact version serves ev
 test('SNPM-18 policy, configuration and lockfile checks agree on boundary names', () => {
     const raw = {
         minimumReleaseAge: 0, registries: ['https://registry.npmjs.org/'], allowedGitSources: [], blockedPackages: [],
-        blockedPackagesExclude: [], allowedBuilds: [] as string[], provenance: {}, workspaceKeys: ['allowBuilds'],
+        blockedPackagesExclude: [], allowedBuilds: [] as string[], provenance: {}, workspaceKeys: ['allowBuilds'], submodules: [] as string[],
         maliciousList: { source: 'https://lists.example.com/x.json', maxBytes: 1, minEntries: 1, maxDropRatio: 0, refreshMinutes: 1, maxStaleMinutes: 1 },
         logRetentionDays: 1,
     };

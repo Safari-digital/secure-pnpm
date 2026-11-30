@@ -25,3 +25,5 @@ Requires Node.js 24.12 or later and pnpm on `PATH`, at the version the project p
 `policy.json` holds the floor: minimum release age, approved registries, allowed git sources, blocked packages, packages allowed to run build scripts, expected provenance, accepted `pnpm-workspace.yaml` keys and the malicious package list.
 
 A project may add a `secure-pnpm.json` file at its root with any subset of those keys. This overlay can only tighten the policy; an overlay that loosens it is refused.
+
+Its `submodules` key lists the git submodules whose packages are workspace members, for example `["packages/lib"]`. They are inspected like any other member; a submodule that is not listed is refused.

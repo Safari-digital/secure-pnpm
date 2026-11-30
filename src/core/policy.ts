@@ -9,6 +9,7 @@ type Reader<T> = (value: unknown, at: string) => T;
 
 const PACKAGE_REF = new RegExp(`^${NAME_PATTERN}(?:@[0-9A-Za-z.+-]+)?$`);
 const CONFIG_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
+const SUBMODULE = /^(?!\.{1,2}(?:\/|$))[A-Za-z0-9_@.-]+(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9_@.-]+)*$/;
 
 function fail(at: string, why: string): never {
     throw new PolicyError(`${at}: ${why}`);
@@ -166,6 +167,7 @@ const READERS: { [K in keyof Policy]: Reader<Policy[K]> } = {
     allowedBuilds: list(matching(PACKAGE_NAME, 'a package name')),
     provenance,
     workspaceKeys: list(matching(CONFIG_KEY, 'a configuration key')),
+    submodules: list(matching(SUBMODULE, 'a path relative to the workspace root')),
     maliciousList,
     logRetentionDays: integer(1),
 };
@@ -268,6 +270,10 @@ export function tightenPolicy(base: Policy, overlayRaw: unknown, source: string)
     }
     if (has('workspaceKeys')) {
         next.workspaceKeys = subset(base.workspaceKeys, read('workspaceKeys'), at('workspaceKeys'));
+    }
+    if (has('submodules')) {
+        // Not a floor: only the project knows its submodules, and their packages are inspected like any member.
+        next.submodules = read('submodules');
     }
     if (has('maliciousList')) {
         next.maliciousList = tightenList(base.maliciousList, overlay['maliciousList'], at('maliciousList'));

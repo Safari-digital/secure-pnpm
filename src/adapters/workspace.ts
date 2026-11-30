@@ -11,8 +11,9 @@ import { readOptional } from './files.ts';
 const GITMODULES = '.gitmodules';
 const PNPMFILES = ['.pnpmfile.cjs', '.pnpmfile.mjs', '.pnpmfile.js'];
 const SKIPPED_DIRS = ['node_modules', '.git'];
-const SECTION = /^\[\s*submodule\b.*\]$/i;
-const PATH_LINE = /^path\s*=\s*(.*)$/i;
+// The forms git itself writes in .gitmodules. Git accepts more (comments after a value, escapes, quotes inside it...).
+const SECTION = /^\[([A-Za-z0-9-]+)(?: "[^"\\]*")?\]$/;
+const SETTING = /^([A-Za-z][A-Za-z0-9-]*)\s*=\s*(?:"([^"\\]*)"|([^"\\#;]*))$/;
 // Literal names, `*`, `?` and `**` only: pnpm gives a meaning to other characters, such as `$` or `<a:1,2>`.
 const GLOB_SEGMENT = /^[A-Za-z0-9_@.*?-]+$/;
 // What a byte that is not valid UTF-8 is read as.
@@ -140,6 +141,7 @@ function relativePath(raw: string): string | null {
     return parts.join('/');
 }
 
+// Throws on a line it does not understand, so that no submodule goes unseen.
 export function submodulePaths(root: string): string[] {
     const text = readOptional(join(root, GITMODULES));
     if (text === null) {
@@ -149,16 +151,19 @@ export function submodulePaths(root: string): string[] {
     let inside = false;
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim();
-        if (line.startsWith('[')) {
-            inside = SECTION.test(line);
+        if (line === '' || line.startsWith('#') || line.startsWith(';')) {
             continue;
         }
-        const match = inside ? PATH_LINE.exec(line) : null;
-        if (match === null) {
+        const section = SECTION.exec(line);
+        const setting = SETTING.exec(line);
+        if (section !== null) {
+            inside = section[1]?.toLowerCase() === 'submodule';
             continue;
         }
-        const value = (match[1] ?? '').trim();
-        const path = relativePath(/^".*"$/.test(value) ? value.slice(1, -1) : value);
+        if (setting === null) {
+            throw new Error(`${GITMODULES}: unsupported line "${line}"`);
+        }
+        const path = inside && setting[1]?.toLowerCase() === 'path' ? relativePath((setting[2] ?? setting[3] ?? '').trim()) : null;
         if (path !== null) {
             found.add(path);
         }
@@ -310,10 +315,13 @@ function packageGlobs(workspace: unknown): Globs {
 }
 
 // Absolute directories, the root first. Lockfile importers are included so that their manifests get inspected too.
-export function importerDirs(root: string, workspace: unknown, lockDocs: unknown[] | null): string[] {
+// `accepted`: submodules the project declares, whose packages are members like any other.
+export function importerDirs(
+    root: string, workspace: unknown, lockDocs: unknown[] | null, accepted: readonly string[] = [],
+): string[] {
     const base = resolve(root);
     const globs = packageGlobs(workspace);
-    const submodules = submodulePaths(base);
+    const submodules = submodulePaths(base).filter((path) => !accepted.includes(path));
     const found = new Set<string>();
     if (globs.include.length > 0) {
         walk(base, globs, submodules, false).forEach(({ path }) => found.add(path));
@@ -327,15 +335,17 @@ export function importerDirs(root: string, workspace: unknown, lockDocs: unknown
     return [base, ...[...found].sort().map((path) => join(base, path))];
 }
 
-// Submodules and linked directories that the `packages` globs reach: pnpm makes members of them, while
+// Undeclared submodules and linked directories that the `packages` globs reach: pnpm makes members of them, while
 // `importerDirs` leaves them out.
-export function foreignMembers(root: string, workspace: unknown): { path: string; kind: 'submodule' | 'linked directory' }[] {
+export function foreignMembers(
+    root: string, workspace: unknown, accepted: readonly string[] = [],
+): { path: string; kind: 'submodule' | 'linked directory' }[] {
     const base = resolve(root);
     const globs = packageGlobs(workspace);
     if (globs.include.length === 0) {
         return [];
     }
-    const submodules = submodulePaths(base);
+    const submodules = submodulePaths(base).filter((path) => !accepted.includes(path));
     const reached = walk(base, globs, [], true);
     const links = reached.flatMap(({ link }) => (link === null || isUnder(link, submodules) ? [] : [link]));
     return [
@@ -349,6 +359,11 @@ export function foreignMembers(root: string, workspace: unknown): { path: string
 // Manifests pnpm reads in place of package.json, as workspace-relative paths.
 export function otherManifests(root: string, dirs: readonly string[]): string[] {
     return filesIn(root, dirs, OTHER_MANIFESTS);
+}
+
+// A submodule of a submodule escapes the .gitmodules of the project.
+export function hasSubmodules(root: string, path: string): boolean {
+    return exists(join(root, path, GITMODULES));
 }
 
 export function strayPnpmfiles(root: string): string[] {

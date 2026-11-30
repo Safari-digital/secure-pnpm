@@ -16,6 +16,7 @@ function policy(allowedGitSources: string[], registries: string[] = ['https://re
         allowedBuilds: [],
         provenance: {},
         workspaceKeys: [],
+        submodules: [],
         maliciousList: {
             source: 'https://lists.example.com/manifest.json',
             maxBytes: 1024,

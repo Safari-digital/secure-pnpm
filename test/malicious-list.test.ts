@@ -29,6 +29,7 @@ function policy(overrides: Partial<Policy['maliciousList']> = {}): Policy {
         allowedBuilds: [],
         provenance: {},
         workspaceKeys: [],
+        submodules: [],
         maliciousList: {
             source: SOURCE,
             maxBytes: 1024 * 1024,

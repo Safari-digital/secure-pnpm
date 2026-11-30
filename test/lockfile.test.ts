@@ -29,6 +29,7 @@ function policy(change: Partial<Policy> = {}): Policy {
         allowedBuilds: [],
         provenance: {},
         workspaceKeys: [],
+        submodules: [],
         maliciousList: {
             source: 'https://lists.example.com/manifest.json',
             maxBytes: 1024,

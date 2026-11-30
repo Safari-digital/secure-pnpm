@@ -26,6 +26,7 @@ function policy(change: Partial<Policy> = {}): Policy {
         blockedPackagesExclude: [],
         allowedBuilds: ['esbuild', '@acme/native'],
         provenance: {},
+        submodules: [],
         workspaceKeys: [
             'packages', 'catalog', 'catalogs', 'minimumReleaseAge', 'minimumReleaseAgeStrict', 'minimumReleaseAgeExclude',
             'trustPolicy', 'trustPolicyExclude', 'trustPolicyIgnoreAfter', 'blockExoticSubdeps', 'strictDepBuilds',

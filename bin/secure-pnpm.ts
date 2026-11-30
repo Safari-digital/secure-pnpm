@@ -9,8 +9,8 @@ import { HOOK_FILE, OVERLAY_FILE, SHIM_DIR, TOOL_DIR, basePolicy, loadPolicy } f
 import { effectiveConfig, findPnpm, runningVersion, spawnPnpm } from '../src/adapters/pnpm.ts';
 import { checkProvenance } from '../src/adapters/provenance.ts';
 import {
-    dirsBelow, expectedHook, findRoot, foreignMembers, importerDirs, leavesRoot, npmrcFiles, otherManifests,
-    physicalDir, projectDir, readLockfile, readManifest, readWorkspace, strayFiles, strayPnpmfiles,
+    dirsBelow, expectedHook, findRoot, foreignMembers, hasSubmodules, importerDirs, leavesRoot, npmrcFiles, otherManifests,
+    physicalDir, projectDir, readLockfile, readManifest, readWorkspace, strayFiles, strayPnpmfiles, submodulePaths,
 } from '../src/adapters/workspace.ts';
 import { parseArgv, purgeEnv } from '../src/core/argv.ts';
 import { checkEffective, checkHomes, checkNpmrc, checkPin, checkWorkspace } from '../src/core/config.ts';
@@ -59,6 +59,15 @@ function attempt<T>(found: Violation[], subject: string, read: () => T): T | und
 
 function posixPath(root: string, path: string): string {
     return relative(root, path).split(sep).join('/') || '.';
+}
+
+// Physical containment: the tool may be reached through a link.
+function isWithin(path: string, parent: string): boolean {
+    try {
+        return `${realpathSync(path)}${sep}`.startsWith(`${realpathSync(parent)}${sep}`);
+    } catch {
+        return false;
+    }
 }
 
 // Launcher scripts that must never be taken for the pnpm binary.
@@ -111,19 +120,30 @@ function checkSetup(root: string, start: string, policy: Policy, env: Env): Setu
     }
     // Lockfile importers are left out on purpose: only the reviewed `packages` globs make a member.
     const layout = attempt(found, 'the workspace packages', () => ({
-        members: importerDirs(root, workspace, null),
+        members: importerDirs(root, workspace, null, policy.submodules),
         // An unreadable lockfile is reported by the dependency pass; here it only widens the search.
-        importers: importerDirs(root, workspace, attempt([], LOCKFILE, () => readLockfile(root)) ?? null),
-        foreign: foreignMembers(root, workspace),
+        importers: importerDirs(root, workspace, attempt([], LOCKFILE, () => readLockfile(root)) ?? null, policy.submodules),
+        foreign: foreignMembers(root, workspace, policy.submodules),
     })) ?? { members: [root], importers: [root], foreign: [] };
     const { members } = layout;
+    const submodules = attempt(found, '.gitmodules', () => submodulePaths(root)) ?? [];
     for (const { path, kind } of layout.foreign) {
         found.push(violation(
             'foreign-member',
             path,
             `the "packages" globs of ${WORKSPACE_FILE} reach the ${kind} ${path}, which pnpm would install as part of this workspace`,
-            `add "!${path}/**" to "packages" in ${WORKSPACE_FILE}`,
+            kind === 'submodule'
+                ? `declare it under "submodules" in ${OVERLAY_FILE}, or add "!${path}/**" to "packages" in ${WORKSPACE_FILE}`
+                : `add "!${path}/**" to "packages" in ${WORKSPACE_FILE}`,
         ));
+    }
+    for (const path of policy.submodules) {
+        const why = !submodules.includes(path) ? 'is not listed in .gitmodules'
+            : isWithin(TOOL_DIR, join(root, path)) ? 'holds this tool, which is not a package of the project'
+                : hasSubmodules(root, path) ? 'has submodules of its own, which are not inspected' : null;
+        if (why !== null) {
+            found.push(violation('submodule', path, `${path}, declared in ${OVERLAY_FILE}, ${why}`, `remove it from "submodules" in ${OVERLAY_FILE}`));
+        }
     }
     for (const path of otherManifests(root, [...dirsBelow(start, root), ...layout.importers])) {
         found.push(violation(
@@ -194,7 +214,7 @@ function checkDependencies(root: string, policy: Policy, index: MaliciousIndex, 
     }
     const { documents } = read;
     const declared = new Map<string, Set<string>>();
-    for (const dir of attempt(found, 'the workspace packages', () => importerDirs(root, workspace, documents)) ?? []) {
+    for (const dir of attempt(found, 'the workspace packages', () => importerDirs(root, workspace, documents, policy.submodules)) ?? []) {
         const importer = posixPath(root, dir);
         const raw = attempt(found, `package.json of ${importer}`, () => readManifest(dir));
         if (raw !== undefined) {
@@ -371,7 +391,7 @@ async function run(argv: string[], cwd: string, base: Env): Promise<number> {
         return refuse(root, policy, entry, setup.found);
     }
     // With a selection, pnpm resolves them from the directories it selects.
-    const bases = parsed.selects ? [start, ...importerDirs(root, setup.workspace, null)] : [start];
+    const bases = parsed.selects ? [start, ...importerDirs(root, setup.workspace, null, policy.submodules)] : [start];
     if (parsed.links.some((target) => bases.some((base) => leavesRoot(root, base, target)))) {
         return refuse(root, policy, entry, [escapingLink(parsed.command)]);
     }

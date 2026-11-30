@@ -27,6 +27,8 @@ export type Policy = {
     allowedBuilds: string[];
     provenance: Record<string, string>;
     workspaceKeys: string[];
+    // Submodules of the project whose packages may be workspace members.
+    submodules: string[];
     maliciousList: MaliciousListPolicy;
     logRetentionDays: number;
 };

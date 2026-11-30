@@ -17,6 +17,7 @@ function raw(): Record<string, unknown> {
         allowedBuilds: ['esbuild', '@acme/native'],
         provenance: { esbuild: 'github.com/evanw/esbuild', '@acme/tool': 'github.com/acme/tool' },
         workspaceKeys: ['packages', 'catalog', 'registries'],
+        submodules: [],
         maliciousList: {
             source: 'https://lists.example.com/npm/manifest.json',
             maxBytes: 8388608,
@@ -101,6 +102,7 @@ const ILL_TYPED: Record<keyof Policy, unknown[]> = {
         { 'bad name': 'github.com/acme/x' },
         JSON.parse('{"__proto__": "github.com/acme/x"}'),
     ],
+    submodules: ['packages/x', [1], [''], ['/abs'], ['../x'], ['a/../b'], ['.'], ['a/'], ['a b'], ['a/*'], null, {}],
     workspaceKeys: ['packages', [1], [''], ['trust-lockfile'], ['a.b'], null, {}],
     maliciousList: [
         null,
@@ -143,6 +145,7 @@ test('SNPM-15 the shipped policy.json is valid and holds the documented floor', 
     assert.deepEqual(policy.blockedPackages, []);
     assert.deepEqual(policy.blockedPackagesExclude, []);
     assert.deepEqual(policy.allowedBuilds, []);
+    assert.deepEqual(policy.submodules, []);
     assert.deepEqual(Object.entries(policy.provenance), [['esbuild', 'github.com/evanw/esbuild']]);
     assert.equal(policy.maliciousList.minEntries, 20000);
     assert.equal(policy.maliciousList.maxBytes, 8388608);
@@ -232,6 +235,7 @@ test('SNPM-15 each tightening is applied', () => {
         [...Object.entries(start.provenance), ['sharp', 'github.com/lovell/sharp']],
     );
     assert.deepEqual(tighten({ workspaceKeys: ['packages'] }).workspaceKeys, ['packages']);
+    assert.deepEqual(tighten({ submodules: ['packages/lib', '.lib/x'] }).submodules, ['packages/lib', '.lib/x']);
     assert.equal(tighten({ maliciousList: { maxBytes: 1024 } }).maliciousList.maxBytes, 1024);
     assert.equal(tighten({ maliciousList: { minEntries: 30000 } }).maliciousList.minEntries, 30000);
     assert.equal(tighten({ maliciousList: { maxDropRatio: 0.05 } }).maliciousList.maxDropRatio, 0.05);

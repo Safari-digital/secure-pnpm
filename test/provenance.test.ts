@@ -29,6 +29,7 @@ function policy(provenance: Record<string, string>): Policy {
         allowedBuilds: [],
         provenance,
         workspaceKeys: [],
+        submodules: [],
         maliciousList: {
             source: 'https://lists.example/list.json',
             maxBytes: 1024,

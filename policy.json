@@ -42,6 +42,7 @@
         "publicHoistPattern",
         "hoistPattern"
     ],
+    "submodules": [],
     "maliciousList": {
         "source": "https://raw.githubusercontent.com/DataDog/malicious-software-packages-dataset/refs/heads/main/samples/npm/manifest.json",
         "maxBytes": 8388608,

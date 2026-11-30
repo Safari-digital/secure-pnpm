@@ -1335,3 +1335,38 @@ test('SNPM-4 the shim first on PATH leads back to the guard, which never takes i
     assert.match(result.stderr, /refused-command/);
     assert.equal(findPnpm({ PATH: SHIM_DIR }), null);
 });
+
+test('SNPM-13 the packages of a declared submodule are members, inspected like any other', () => {
+    const files = { '.gitmodules': '[submodule "x"]\n\tpath = vendor/x\n[submodule "y"]\n\tpath = vendor/y\n' };
+    const extra = ['packages:', "  - 'vendor/x/*'"];
+    const overlay = (...submodules: string[]): Record<string, string> => ({ 'secure-pnpm.json': JSON.stringify({ submodules }) });
+    const clean = { 'vendor/x/a/package.json': pkg('a') };
+    const fine = project({ files: { ...files, ...clean, ...overlay('vendor/x') }, extra });
+    for (const args of [['install'], ['run', 'build'], ['list'], ['check'], ['-C', 'vendor/x/a', 'list']]) {
+        const result = fine.run(args);
+        assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
+    }
+    for (const declared of [overlay(), overlay('vendor/y'), {}]) {
+        assertRefused(project({ files: { ...files, ...clean, ...declared }, extra }), ['check'], 'foreign-member');
+    }
+    const bad = { 'vendor/x/a/package.json': pkg('a', { x: 'https://evil.example/x.tgz' }) };
+    for (const args of [['install'], ['check']]) {
+        assertRefused(project({ files: { ...files, ...bad, ...overlay('vendor/x') }, extra }), args, 'exotic-source');
+    }
+    const stray = { ...clean, 'vendor/x/a/.pnpmfile.cjs': '' };
+    assertRefused(project({ files: { ...files, ...stray, ...overlay('vendor/x') }, extra }), ['check'], 'stray-pnpmfile');
+    const linked = project({ files: { ...files, ...clean, ...overlay('vendor/x') }, extra });
+    mkdirSync(join(linked.base, 'out'));
+    writeFileSync(join(linked.base, 'out', 'package.json'), pkg('out'));
+    symlinkSync(join(linked.base, 'out'), join(linked.root, 'vendor', 'x', 'l'));
+    assertRefused(linked, ['check'], 'foreign-member');
+});
+
+test('SNPM-13 only a submodule of .gitmodules that is not this tool can be declared', () => {
+    const overlay = (path: string): Record<string, string> => ({ 'secure-pnpm.json': JSON.stringify({ submodules: [path] }) });
+    assertRefused(project({ files: overlay('vendor/x') }), ['list'], 'submodule');
+    const modules = '[submodule "t"]\n\tpath = tools/secure-pnpm\n';
+    assertRefused(project({ files: { '.gitmodules': modules, ...overlay('tools/secure-pnpm') } }), ['list'], 'submodule');
+    const nested = { '.gitmodules': '[submodule "x"]\n\tpath = vendor/x\n', 'vendor/x/.gitmodules': '', ...overlay('vendor/x') };
+    assertRefused(project({ files: nested }), ['list'], 'submodule');
+});

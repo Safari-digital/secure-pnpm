@@ -139,7 +139,7 @@ test('SNPM-13 submodulePaths reads .gitmodules and drops unusable paths', () => 
             '  PATH=./libs/a/',
             '  url = ../a.git',
             '[submodule "b"]',
-            'path = libs\\b',
+            'path = libs/b',
             '[submodule "c"]',
             'path = ../outside',
             '[submodule "d"]',
@@ -149,6 +149,16 @@ test('SNPM-13 submodulePaths reads .gitmodules and drops unusable paths', () => 
         ].join('\r\n'),
     });
     assert.deepEqual(submodulePaths(root), ['libs/a', 'libs/b']);
+});
+
+test('SNPM-13 submodulePaths refuses what it does not read the way git does', () => {
+    for (const line of [
+        'path = vendor/x # c', 'path = vendor/x ; c', '[submodule "x"] path = vendor/x', '[submodule "x"] # c', 'path = "vendor"/x',
+        'path = vendor\\x', 'path', '[submodule.x]', '[submodule "a\\"b"]', 'path = "a', '[submodule',
+    ]) {
+        const root = project({ '.gitmodules': ['[submodule "x"]', line, ''].join('\n') });
+        assert.throws(() => submodulePaths(root), /\.gitmodules: unsupported line/, line);
+    }
 });
 
 test('SNPM-13 importerDirs returns only the root without package globs', () => {
