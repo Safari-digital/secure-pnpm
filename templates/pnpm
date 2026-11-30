@@ -1,0 +1,11 @@
+#!/bin/sh
+# Project launcher: every pnpm command goes through the guard.
+# Path of the secure-pnpm submodule, relative to this file.
+tool=tools/secure-pnpm
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+# Variables that redirect or weaken the transport. Node.js reads several of them when it starts.
+unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy ALL_PROXY all_proxy NO_PROXY no_proxy PROXY proxy NODE_USE_ENV_PROXY
+unset NODE_EXTRA_CA_CERTS NODE_USE_SYSTEM_CA NODE_TLS_REJECT_UNAUTHORIZED SSL_CERT_FILE SSL_CERT_DIR SSLKEYLOGFILE
+unset GIT_PROXY_COMMAND GIT_SSL_NO_VERIFY GIT_SSL_CAINFO GIT_SSL_CAPATH GIT_SSL_CERT GIT_SSL_CERT_TYPE GIT_SSL_KEY
+unset GIT_SSL_KEY_TYPE GIT_SSL_CERT_PASSWORD_PROTECTED GIT_SSL_VERSION GIT_SSL_CIPHER_LIST
+exec node "$dir/$tool/bin/secure-pnpm.ts" "$@"

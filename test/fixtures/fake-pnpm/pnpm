@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// Stand-in for the pnpm binary. It answers the two probes from a state file and records every call.
+import { appendFileSync, copyFileSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dir = process.env.FAKE_PNPM_DIR;
+if (!dir) {
+    console.error('fake pnpm: FAKE_PNPM_DIR is not set');
+    process.exit(99);
+}
+// state.json: { version, config, exit, replaceLockfile, appendWorkspace, killed, vanishes }
+const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+const argv = process.argv.slice(2);
+const line = argv.join(' ');
+// Every start is recorded, the probes included.
+const sensitive = /^p?npm_config_|proxy|^node_|^ssl|^git_/i;
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => sensitive.test(name)));
+appendFileSync(join(dir, 'starts.jsonl'), `${JSON.stringify({ line, env })}\n`);
+
+if (line === '--pm-on-fail=ignore --version') {
+    process.stdout.write(`${state.version}\n`);
+    process.exit(0);
+}
+if (line === '--pm-on-fail=ignore config list --json') {
+    appendFileSync(join(dir, 'probes.jsonl'), `${JSON.stringify({ cwd: process.cwd() })}\n`);
+    process.stdout.write(`${JSON.stringify(state.config, null, 2)}\n`);
+    if (state.vanishes) {
+        rmSync(process.argv[1]);
+    }
+    process.exit(0);
+}
+
+const root = process.env.SECURE_PNPM_ROOT ?? null;
+const call = { argv, cwd: process.cwd(), env, root, path: (process.env.PATH ?? '').split(':') };
+appendFileSync(join(dir, 'calls.jsonl'), `${JSON.stringify(call)}\n`);
+if (state.replaceLockfile) {
+    copyFileSync(state.replaceLockfile, join(root ?? process.cwd(), 'pnpm-lock.yaml'));
+}
+if (state.appendWorkspace) {
+    appendFileSync(join(root ?? process.cwd(), 'pnpm-workspace.yaml'), `${state.appendWorkspace}\n`);
+}
+if (state.killed) {
+    process.kill(process.pid, 'SIGKILL');
+}
+process.exit(state.exit ?? 0);
