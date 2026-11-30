@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 
 import { findPnpm } from '../src/adapters/pnpm.ts';
+import { TOOL_DIR } from '../src/adapters/policy-file.ts';
 
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'secure-pnpm-bin-')));
 const TEMPLATE = join(import.meta.dirname, '..', 'templates', 'pnpm');
@@ -61,4 +64,19 @@ test('SNPM-4 findPnpm skips the project launcher and any script that starts this
     mkdirSync(join(BASE, 'linked'));
     symlinkSync(join(renamed, 'pnpm'), join(BASE, 'linked', 'pnpm'));
     assert.equal(findPnpm({ PATH: `${join(BASE, 'linked')}:${real}` }, [join(renamed, 'pnpm')]), join(real, 'pnpm'));
+});
+
+test('SNPM-4 the editor entry is a pnpm package that leads to the guard', () => {
+    const dir = join(TOOL_DIR, 'ide', 'pnpm');
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; bin: { pnpm: string } };
+    assert.equal(manifest.name, 'pnpm');
+    const entry = join(dir, manifest.bin.pnpm);
+    assert.equal(entry, join(dir, 'bin', 'pnpm.cjs'));
+    const run = (...args: string[]): SpawnSyncReturns<string> => spawnSync(process.execPath, [entry, ...args], {
+        cwd: BASE, encoding: 'utf8', env: { HOME: BASE, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter) },
+    });
+    assert.match(run('--version').stdout, /^secure-pnpm \d/);
+    const refused = run('dlx', 'x');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /refused-command/);
 });
