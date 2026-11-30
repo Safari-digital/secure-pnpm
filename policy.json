@@ -1,68 +1,54 @@
 {
-    "minimumReleaseAgeMinutes": 4320,
-    "minimumReleaseAgeExclude": [],
-    "allowExoticSources": false,
-
-    "$allowedGitSourcesComment": [
-        "Exception list for git dependencies, consulted whenever allowExoticSources",
-        "is false. Entries are repositories written as host/owner/repo.",
-        "eg:",
-        "github:owner/repo",
-        "git+ssh://git@github.com/owner/repo.git#sha",
-        "github:owner/*",
-        "Whitelisting a repository also exempts it from the release-age check."
-    ],
-    "allowedGitSources": ["github.com/safari-digital/*"],
-
-    "forceIgnoreScripts": true,
-
-    "$trustPolicyComment": [
-        "pnpm-only, and enforced natively by pnpm: refuses a version published with",
-        "weaker guarantees (provenance, trusted publisher) than an earlier one."
-    ],
-    "trustPolicy": "no-downgrade",
-    "trustPolicyIgnoreAfterMinutes": 129600,
-
-    "$compromisedPackagesComment": [
-        "Curated list of npm packages that are known to be malicious, maintained by DataDog."
-    ],
-    "compromisedPackagesSource": "https://raw.githubusercontent.com/DataDog/malicious-software-packages-dataset/refs/heads/main/samples/npm/manifest.json",
-    "compromisedPackagesRefreshMinutes": 360,
-    "compromisedPackagesMaxStaleMinutes": 10080,
-
-    "blockedManagers": [
-        { "command": "bun", "reason": "bun is not an approved package manager on this machine" },
-        { "command": "bunx", "reason": "bun is not an approved package manager on this machine" },
-        { "command": "yarn", "reason": "yarn is not an approved package manager on this machine" },
-        { "command": "yarnpkg", "reason": "yarn is not an approved package manager on this machine" },
-        { "command": "deno", "reason": "deno is not an approved package manager on this machine" }
-    ],
-
-    "blockedPackages": [
-        { "pattern": "^bun$", "reason": "bun runtime" },
-        { "pattern": "^bunx$", "reason": "bun runner" },
-        { "pattern": "^@oven/", "reason": "bun platform binaries" },
-        { "pattern": "^bun-(darwin|linux|windows)", "reason": "bun platform binaries" },
-        { "pattern": "^yarn$", "reason": "yarn package manager" },
-        { "pattern": "^@yarnpkg/cli-dist$", "reason": "yarn package manager" },
-        { "pattern": "^deno$", "reason": "deno runtime" },
-        { "pattern": "^@deno/", "reason": "deno platform binaries" }
-    ],
-
-    "$blockedPackagesExcludeComment": [
-        "Exception list for blockedPackages, as `name` or `name@version` - exact",
-        "strings, not patterns.",
-        "",
-        "It only covers a package that arrived as somebody else's dependency. A command-line",
-        "target and a dependency written into the local package.json are still refused",
-        "Waiving a package manager here does not make it runnable."
-    ],
+    "minimumReleaseAge": 10080,
+    "registries": ["https://registry.npmjs.org/"],
+    "allowedGitSources": [],
+    "blockedPackages": [],
     "blockedPackagesExclude": [],
-
-    "registries": {
-        "default": "https://registry.npmjs.org/",
-        "@jsr": "https://npm.jsr.io/"
+    "allowedBuilds": [],
+    "provenance": {
+        "esbuild": "github.com/evanw/esbuild"
     },
-
+    "workspaceKeys": [
+        "packages",
+        "catalog",
+        "catalogs",
+        "minimumReleaseAge",
+        "minimumReleaseAgeStrict",
+        "minimumReleaseAgeExclude",
+        "trustPolicy",
+        "trustPolicyExclude",
+        "trustPolicyIgnoreAfter",
+        "blockExoticSubdeps",
+        "strictDepBuilds",
+        "allowBuilds",
+        "verifyDepsBeforeRun",
+        "pmOnFail",
+        "registries",
+        "registry",
+        "pnpmfile",
+        "overrides",
+        "patchedDependencies",
+        "autoInstallPeers",
+        "strictPeerDependencies",
+        "nodeLinker",
+        "linkWorkspacePackages",
+        "saveExact",
+        "savePrefix",
+        "engineStrict",
+        "enablePrePostScripts",
+        "peerDependencyRules",
+        "ignoredOptionalDependencies",
+        "shamefullyHoist",
+        "publicHoistPattern",
+        "hoistPattern"
+    ],
+    "maliciousList": {
+        "source": "https://raw.githubusercontent.com/DataDog/malicious-software-packages-dataset/refs/heads/main/samples/npm/manifest.json",
+        "maxBytes": 8388608,
+        "minEntries": 20000,
+        "maxDropRatio": 0.1,
+        "refreshMinutes": 360,
+        "maxStaleMinutes": 10080
+    },
     "logRetentionDays": 90
 }
