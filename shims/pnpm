@@ -1,0 +1,4 @@
+#!/bin/sh
+# First `pnpm` on PATH for whatever secure-pnpm starts: a script that calls pnpm goes through the guard again.
+dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
+exec "$dir/pnpm" "$@"

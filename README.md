@@ -17,7 +17,7 @@ Requires Node.js 24.12 or later and pnpm on `PATH`, at the version the project p
     }
     ```
 
-5. Run every pnpm command through the launcher: `./pnpm install`, `./pnpm add <package>`, `./pnpm run <script>`.
+5. Run every pnpm command through the launcher: `./pnpm install`, `./pnpm add <package>`, `./pnpm run <script>`. The hook refuses the pnpm commands it is loaded for when pnpm was started directly.
 6. Run `./pnpm check` in CI. It verifies the whole setup and the committed lockfile without running any command, and exits with 1 on any violation.
 
 ## Policy

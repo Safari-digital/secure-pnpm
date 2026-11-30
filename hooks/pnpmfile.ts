@@ -1,4 +1,3 @@
-import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
 import { readCached } from '../src/adapters/malicious-list.ts';
@@ -71,10 +70,7 @@ export function createReadPackage(policy: Policy, malicious: MaliciousIndex): Re
 
 function workspaceRoot(): string | null {
     const named = process.env[ROOT_VARIABLE];
-    if (named === undefined) {
-        return findRoot(realpathSync(process.cwd()));
-    }
-    return isAbsolute(named) && findRoot(named) === named ? named : null;
+    return named !== undefined && isAbsolute(named) && findRoot(named) === named ? named : null;
 }
 
 function load(): ReadPackage {

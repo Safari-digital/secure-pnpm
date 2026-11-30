@@ -9,6 +9,7 @@ import { readOptional } from './files.ts';
 
 export const TOOL_DIR = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 export const HOOK_FILE = join(TOOL_DIR, 'hooks', 'pnpmfile.mjs');
+export const SHIM_DIR = join(TOOL_DIR, 'shims');
 export const OVERLAY_FILE = 'secure-pnpm.json';
 
 const POLICY_FILE = 'policy.json';

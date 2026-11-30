@@ -6,10 +6,11 @@ import {
     symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { HOOK_FILE, TOOL_DIR } from '../src/adapters/policy-file.ts';
+import { HOOK_FILE, SHIM_DIR, TOOL_DIR } from '../src/adapters/policy-file.ts';
+import { findPnpm } from '../src/adapters/pnpm.ts';
 import { findRoot } from '../src/adapters/workspace.ts';
 import { purgeEnv } from '../src/core/argv.ts';
 
@@ -254,7 +255,7 @@ test('SNPM-17 a compliant project runs pnpm with the pin enforced and propagates
     assert.deepEqual(calls[0]?.argv, ['--pm-on-fail=error', 'install']);
     assert.equal(calls[0]?.cwd, fine.root);
     // pnpm runs the hook with the first node on PATH: it must be the one running the guard.
-    assert.equal(calls[0]?.path[0], dirname(process.execPath));
+    assert.deepEqual(calls[0]?.path.slice(0, 2), [SHIM_DIR, dirname(process.execPath)]);
 
     const failing = project({ exit: 7 });
     assert.equal(failing.run(['install', '--frozen-lockfile']).status, 7);
@@ -618,11 +619,11 @@ test('SNPM-12 the declared hook judges packages from inside the project', () => 
         'const pkg = JSON.parse(process.argv[2]);',
         'console.log(JSON.stringify(hooks.readPackage(pkg)));',
     ].join('\n');
-    const read = (root: string, pkg: Json): Result => {
+    const read = (root: string, pkg: Json, named: string | undefined = root): Result => {
         const done = spawnSync(process.execPath, ['--input-type=module', '-e', script, join(root, HOOK), JSON.stringify(pkg)], {
             cwd: root,
             encoding: 'utf8',
-            env: { PATH: dirname(process.execPath) },
+            env: { PATH: dirname(process.execPath), SECURE_PNPM_ROOT: named },
         });
         return { status: done.status, stdout: done.stdout, stderr: done.stderr };
     };
@@ -809,7 +810,8 @@ test('SNPM-8 critical: configuration and transport variables are taken out of th
     assert.deepEqual(target.calls()[0]?.env, kept);
     // The hook is told the root the guard decided, never one inherited from the caller.
     assert.equal(target.calls()[0]?.root, target.root);
-    for (const name of Object.keys(dropped)) {
+    // The root is dropped too, unreported: every script of a guarded command carries one.
+    for (const name of Object.keys(dropped).filter((one) => one !== 'SECURE_PNPM_ROOT')) {
         assert.ok(result.stderr.includes(name), name);
     }
     for (const name of Object.keys(kept)) {
@@ -1249,7 +1251,7 @@ test('SNPM-3 the guard and its hook refuse a Node.js below the floor', () => {
     assert.deepEqual(target.calls(), []);
     const load = (preload: string[]): Result => {
         const done = spawnSync(process.execPath, [...preload, '--input-type=module', '-e', 'await import(process.argv[1]);', HOOK_FILE], {
-            cwd: target.root, encoding: 'utf8', env: { PATH: dirname(process.execPath) },
+            cwd: target.root, encoding: 'utf8', env: { PATH: dirname(process.execPath), SECURE_PNPM_ROOT: target.root },
         });
         return { status: done.status, stdout: done.stdout, stderr: done.stderr };
     };
@@ -1308,4 +1310,28 @@ test('SNPM-22 credentials in unusual places are not echoed', () => {
     const long = `eyJ${'A'.repeat(90)}`;
     const extra = ['overrides:', `  left-pad: https://aws:${long}@host.example/x.tgz`];
     assert.ok(!assertRefused(project({ extra }), ['check'], 'override').stderr.includes('AAAA'));
+});
+
+test('SNPM-4 the hook refuses a pnpm that the launcher did not start', () => {
+    const target = project();
+    const load = (env: Record<string, string>): Result => {
+        const done = spawnSync(process.execPath, ['--input-type=module', '-e', 'await import(process.argv[1]);', HOOK_FILE], {
+            cwd: target.root, encoding: 'utf8', env: { PATH: dirname(process.execPath), ...env },
+        });
+        return { status: done.status, stdout: done.stdout, stderr: done.stderr };
+    };
+    const direct = load({});
+    assert.equal(direct.status, 1);
+    assert.match(direct.stderr, /pnpm was started directly; run every command through the project launcher/);
+    assert.equal(load({ SECURE_PNPM_ROOT: target.root }).status, 0);
+});
+
+test('SNPM-4 the shim first on PATH leads back to the guard, which never takes it for pnpm', () => {
+    const target = project();
+    const result = spawnSync(join(SHIM_DIR, 'pnpm'), ['dlx', 'x'], {
+        cwd: target.root, encoding: 'utf8', env: { HOME: target.base, PATH: [SHIM_DIR, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter) },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /refused-command/);
+    assert.equal(findPnpm({ PATH: SHIM_DIR }), null);
 });

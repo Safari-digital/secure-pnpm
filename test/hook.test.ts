@@ -133,6 +133,7 @@ test('SNPM-12 a malformed manifest is refused, never passed through', () => {
 });
 
 test('SNPM-12 the entry file exports the hooks object pnpm looks for', async () => {
+    process.env['SECURE_PNPM_ROOT'] = TOOL_DIR;
     const entry: unknown = await import(pathToFileURL(HOOK_FILE).href);
     assert.ok(typeof entry === 'object' && entry !== null && 'hooks' in entry);
     assert.equal(entry.hooks, hooks);

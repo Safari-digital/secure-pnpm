@@ -5,12 +5,12 @@ import { delimiter, dirname, join, relative, sep } from 'node:path';
 
 import { fail, info, journal, report } from '../src/adapters/log.ts';
 import { loadMalicious } from '../src/adapters/malicious-list.ts';
-import { HOOK_FILE, OVERLAY_FILE, TOOL_DIR, basePolicy, loadPolicy } from '../src/adapters/policy-file.ts';
+import { HOOK_FILE, OVERLAY_FILE, SHIM_DIR, TOOL_DIR, basePolicy, loadPolicy } from '../src/adapters/policy-file.ts';
 import { effectiveConfig, findPnpm, runningVersion, spawnPnpm } from '../src/adapters/pnpm.ts';
 import { checkProvenance } from '../src/adapters/provenance.ts';
 import {
-    dirsBelow, expectedHook, findRoot, foreignMembers, importerDirs, leavesRoot, npmrcFiles, otherManifests, physicalDir,
-    projectDir, readLockfile, readManifest, readWorkspace, strayFiles, strayPnpmfiles,
+    dirsBelow, expectedHook, findRoot, foreignMembers, importerDirs, leavesRoot, npmrcFiles, otherManifests,
+    physicalDir, projectDir, readLockfile, readManifest, readWorkspace, strayFiles, strayPnpmfiles,
 } from '../src/adapters/workspace.ts';
 import { parseArgv, purgeEnv } from '../src/core/argv.ts';
 import { checkEffective, checkHomes, checkNpmrc, checkPin, checkWorkspace } from '../src/core/config.ts';
@@ -33,6 +33,8 @@ type Entry = { command: string; kind: string; argc: number };
 
 const CHECK = 'check';
 const PIN_FLAG = '--pm-on-fail=error';
+// Set for every script by the guard and by the pnpm it starts.
+const SCRIPT_VARIABLES = [ROOT_VARIABLE, 'pnpm_config_verify_deps_before_run', 'npm_config_user_agent'];
 const RESOLVING = ['install', 'add', 'update', 'remove', 'dedupe'];
 const FULL: Pass = { targets: [], importer: '.', needLockfile: false, needChecksum: false, rewrites: false, removal: null };
 
@@ -61,7 +63,7 @@ function posixPath(root: string, path: string): string {
 
 // Launcher scripts that must never be taken for the pnpm binary.
 function launchers(root: string): string[] {
-    return [join(root, 'pnpm'), join(TOOL_DIR, 'pnpm')].flatMap((path) => {
+    return [join(root, 'pnpm'), join(TOOL_DIR, 'pnpm'), join(SHIM_DIR, 'pnpm')].flatMap((path) => {
         try {
             return [realpathSync(path)];
         } catch {
@@ -405,7 +407,9 @@ async function run(argv: string[], cwd: string, base: Env): Promise<number> {
         )]);
     }
     // -C/--dir was taken out of the arguments: pnpm starts in the very directory that was checked.
-    const code = await spawnPnpm(setup.bin, [PIN_FLAG, ...parsed.argv], env, start);
+    // A script that calls pnpm finds the shim, hence this guard, before the binary.
+    const shimmed = { ...env, PATH: [SHIM_DIR, base['PATH'] ?? ''].join(delimiter) };
+    const code = await spawnPnpm(setup.bin, [PIN_FLAG, ...parsed.argv], shimmed, start);
     if (code !== 0 || parsed.kind !== 'install' || index === null) {
         return code;
     }
@@ -437,8 +441,10 @@ async function main(argv: string[]): Promise<number> {
     for (const name of purged.removed) {
         delete process.env[name];
     }
-    if (purged.removed.length > 0) {
-        info(`ignoring settings from the environment: ${purged.removed.join(', ')}`);
+    const nested = purged.removed.includes(ROOT_VARIABLE);
+    const ignored = purged.removed.filter((name) => !nested || !SCRIPT_VARIABLES.includes(name));
+    if (ignored.length > 0) {
+        info(`ignoring settings from the environment: ${ignored.join(', ')}`);
     }
     // pnpm runs the hook with the first `node` on PATH: make it this one.
     const path = [dirname(process.execPath), purged.env['PATH'] ?? ''].filter((part) => part !== '').join(delimiter);
