@@ -356,9 +356,11 @@ function inspectEnvImporters(scan: Scan, packages: Rec, importers: Rec): string 
             const deps = importer[group];
             const pnpm = isRecord(deps) ? get(deps, 'pnpm') : undefined;
             const version = isRecord(pnpm) ? get(pnpm, 'version') : undefined;
+            const specifier = isRecord(pnpm) ? get(pnpm, 'specifier') : undefined;
             const pinned = group === 'packageManagerDependencies' && isRecord(deps) && Object.keys(deps).length === 1
                 && isRecord(pnpm) && Object.keys(pnpm).length === 2 && typeof version === 'string' && EXACT_VERSION.test(version)
-                && get(pnpm, 'specifier') === version && Object.hasOwn(packages, `pnpm@${version}`);
+                && typeof specifier === 'string' && (specifier === version || /^>=\d+\.\d+\.\d+$/.test(specifier))
+                && Object.hasOwn(packages, `pnpm@${version}`);
             if (!pinned || typeof version !== 'string') {
                 scan.found.push(shape(group, `package manager document: section "${group}" may only pin pnpm to one exact locked version`));
                 continue;

@@ -23,6 +23,7 @@ const EFFECTIVE = 'the effective pnpm configuration';
 const BUILD_KEY = new RegExp(`^(${NAME_PATTERN})(?:@${VERSION_PATTERN})?$`);
 const EXACT_ENTRY = new RegExp(`^${NAME_PATTERN}@${VERSION_PATTERN}$`);
 const PIN_VERSION = /^\d+\.\d+\.\d+$/;
+const MIN_VERSION = /^>=(\d+\.\d+\.\d+)$/;
 const SCOPE = /^@[A-Za-z0-9_~-][A-Za-z0-9_.~-]*$/;
 const SCOPED_REGISTRY = /^@.*:registry$/i;
 // `//host/path/:name`: a setting for one registry; groups: `//host/path/`, name.
@@ -570,32 +571,57 @@ export function checkRuntime(manifest: unknown, where: string): Violation[] {
     return found;
 }
 
+type PnpmSpec = { kind: 'exact'; version: string } | { kind: 'min'; version: string };
+
 function packageManager(manifest: unknown): Config | null {
     const engines = isRecord(manifest) ? manifest['devEngines'] : undefined;
     const manager = isRecord(engines) ? engines['packageManager'] : undefined;
     return isRecord(manager) ? manager : null;
 }
 
-export function pinnedVersion(manifest: unknown): string | null {
+function pnpmSpec(manifest: unknown): PnpmSpec | null {
     const manager = packageManager(manifest);
     const version = manager?.['version'];
-    if (manager === null || manager['name'] !== 'pnpm' || typeof version !== 'string' || !PIN_VERSION.test(version)) {
+    if (manager === null || manager['name'] !== 'pnpm' || typeof version !== 'string') {
         return null;
     }
-    return version;
+    if (PIN_VERSION.test(version)) {
+        return { kind: 'exact', version };
+    }
+    const match = MIN_VERSION.exec(version);
+    return match !== null ? { kind: 'min', version: match[1]! } : null;
+}
+
+function meetsMinimum(running: string, minimum: string): boolean {
+    if (!PIN_VERSION.test(running)) {
+        return false;
+    }
+    const a = running.split('.').map(Number);
+    const b = minimum.split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+        if (a[i]! !== b[i]!) {
+            return a[i]! > b[i]!;
+        }
+    }
+    return true;
+}
+
+export function pinnedVersion(manifest: unknown): string | null {
+    const spec = pnpmSpec(manifest);
+    return spec?.kind === 'exact' ? spec.version : null;
 }
 
 export function checkPin(manifest: unknown, running: string): Violation[] {
     const manager = packageManager(manifest);
-    const pinned = pinnedVersion(manifest);
+    const spec = pnpmSpec(manifest);
     const found: Violation[] = [];
     const root = `the root ${MANIFEST}`;
-    const example = `{ "name": "pnpm", "version": "${PIN_VERSION.test(running) ? running : '<x.y.z>'}", "onFail": "error" }`;
-    if (manager === null || pinned === null) {
+    const example = `{ "name": "pnpm", "version": ">=${PIN_VERSION.test(running) ? running : '<x.y.z>'}", "onFail": "error" }`;
+    if (manager === null || spec === null) {
         found.push(violation(
             'pnpm-pin',
             'devEngines.packageManager',
-            `devEngines.packageManager in ${root} is ${show(manager ?? undefined)}, expected pnpm at one exact version`,
+            `devEngines.packageManager in ${root} is ${show(manager ?? undefined)}, expected pnpm with a minimum (>=x.y.z) or exact (x.y.z) version`,
             `declare "devEngines": { "packageManager": ${example} }`,
         ));
     }
@@ -608,20 +634,27 @@ export function checkPin(manifest: unknown, running: string): Violation[] {
         ));
     }
     const legacy = isRecord(manifest) ? manifest['packageManager'] : undefined;
-    if (legacy !== undefined && (pinned === null || legacy !== `pnpm@${pinned}`)) {
+    if (legacy !== undefined && (spec === null || spec.kind !== 'exact' || legacy !== `pnpm@${spec.version}`)) {
         found.push(violation(
             'pnpm-pin',
             'packageManager',
             `packageManager is ${show(legacy)} in ${root}, which differs from the devEngines pin`,
-            pinned === null ? 'remove the "packageManager" field' : `remove the field or set it to "pnpm@${pinned}"`,
+            spec?.kind === 'exact' ? `remove the field or set it to "pnpm@${spec.version}"` : 'remove the "packageManager" field',
         ));
     }
-    if (pinned !== null && running !== pinned) {
+    if (spec?.kind === 'exact' && running !== spec.version) {
         found.push(violation(
             'pnpm-version',
             'pnpm',
-            `the running pnpm is ${show(running)} but the project pins ${pinned}`,
-            `install pnpm ${pinned}, or update the pin in ${root}`,
+            `the running pnpm is ${show(running)} but the project pins ${spec.version}`,
+            `install pnpm ${spec.version}, or update the pin in ${root}`,
+        ));
+    } else if (spec?.kind === 'min' && !meetsMinimum(running, spec.version)) {
+        found.push(violation(
+            'pnpm-version',
+            'pnpm',
+            `the running pnpm is ${show(running)} but the project requires >=${spec.version}`,
+            `install pnpm >=${spec.version}, or update devEngines.packageManager.version in ${root}`,
         ));
     }
     found.push(...checkRuntime(manifest, root));

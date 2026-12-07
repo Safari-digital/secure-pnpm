@@ -608,7 +608,7 @@ test('SNPM-10 a loose or missing pin is refused', () => {
         ['list form', manager([{ name: 'pnpm', version: '12.23.0', onFail: 'error' }]), 'devEngines.packageManager'],
         ['string form', manager('pnpm@12.23.0'), 'devEngines.packageManager'],
         ['caret range', manager({ name: 'pnpm', version: '^12.23.0', onFail: 'error' }), 'devEngines.packageManager'],
-        ['comparator range', manager({ name: 'pnpm', version: '>=12.23.0', onFail: 'error' }), 'devEngines.packageManager'],
+        ['upper-bound range', manager({ name: 'pnpm', version: '<=12.23.0', onFail: 'error' }), 'devEngines.packageManager'],
         ['partial version', manager({ name: 'pnpm', version: '12.23', onFail: 'error' }), 'devEngines.packageManager'],
         ['major only', manager({ name: 'pnpm', version: '12', onFail: 'error' }), 'devEngines.packageManager'],
         ['x range', manager({ name: 'pnpm', version: '12.x', onFail: 'error' }), 'devEngines.packageManager'],
@@ -651,6 +651,18 @@ test('SNPM-10 a legacy packageManager field must repeat the pin exactly', () => 
 test('SNPM-10 a running pnpm that differs from the pin is refused', () => {
     for (const running of ['12.22.0', '12.23.1', '13.0.0', '12.23.0-rc.1', 'v12.23.0', '12.23.0\n', '']) {
         const found = checkPin(manifest(), running);
+        assert.deepEqual(found.map((item) => item.rule), ['pnpm-version'], JSON.stringify(running));
+        wellFormed(found);
+    }
+});
+
+test('SNPM-10 a minimum version accepts equal or newer pnpm and refuses older', () => {
+    const min = { name: 'app', devEngines: { packageManager: { name: 'pnpm', version: '>=12.23.0', onFail: 'error' } } };
+    for (const running of ['12.23.0', '12.23.1', '12.26.0', '13.0.0']) {
+        assert.deepEqual(checkPin(min, running), [], running);
+    }
+    for (const running of ['12.22.9', '12.0.0', '11.99.9', '12.23.0-rc.1', 'v12.23.0', '']) {
+        const found = checkPin(min, running);
         assert.deepEqual(found.map((item) => item.rule), ['pnpm-version'], JSON.stringify(running));
         wellFormed(found);
     }

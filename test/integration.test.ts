@@ -148,7 +148,7 @@ function project(options: Options = {}): Project {
     copyFileSync(FAKE_PNPM, join(fake, 'pnpm'));
     chmodSync(join(fake, 'pnpm'), 0o755);
     const manifest = JSON.parse(readFileSync(join(FIXTURES, 'small', 'package.json'), 'utf8')) as Json;
-    manifest['devEngines'] = { packageManager: { name: 'pnpm', version: PINNED, onFail: 'error' } };
+    manifest['devEngines'] = { packageManager: { name: 'pnpm', version: `>=${PINNED}`, onFail: 'error' } };
     options.manifest?.(manifest);
     write(join(root, 'package.json'), JSON.stringify(manifest));
     const changes = options.workspace ?? {};
@@ -335,6 +335,8 @@ test('SNPM-6 a workspace file below the floor is refused', () => {
 test('SNPM-10 another pnpm version, or a missing pin, is refused', () => {
     assertRefused(project({ version: '12.22.0' }), ['install'], 'pnpm-version');
     assertRefused(project({ version: '12.22.0' }), ['run', 'build'], 'pnpm-version');
+    const newer = project({ version: '12.26.0' }).run(['check']);
+    assert.equal(newer.status, 0, newer.stderr);
     assertRefused(project({ manifest: (manifest) => { delete manifest['devEngines']; } }), ['install'], 'pnpm-pin');
     assertRefused(project({
         manifest: (manifest) => { manifest['devEngines'] = { packageManager: { name: 'pnpm', version: PINNED } }; },
